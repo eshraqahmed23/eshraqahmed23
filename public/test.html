@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Test — Northline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(1000px 500px at 70% -10%,#10314a,transparent 60%),#0a1520;
+  color:#e7f0f8;font-family:"Inter",system-ui,sans-serif}
+.card{width:min(520px,100%);background:#12212f;border:1px solid #24384c;border-radius:16px;
+  box-shadow:0 30px 70px -30px rgba(0,0,0,.7);overflow:hidden}
+.head{padding:22px 26px;border-bottom:1px solid #24384c;background:linear-gradient(180deg,#33200f22,transparent)}
+h1{font-family:"Archivo",sans-serif;font-size:22px;margin:0;letter-spacing:-.02em}
+.head p{margin:6px 0 0;color:#a5b8cb;font-size:13.5px}
+.body{padding:22px 26px;display:grid;gap:14px}
+label{font-size:12.5px;font-weight:600;color:#a5b8cb}
+input{width:100%;font:inherit;font-size:15px;color:#e7f0f8;background:#182b3d;border:1px solid #24384c;
+  border-radius:9px;padding:12px 14px;margin-top:6px}
+input:focus{outline:none;border-color:#3e9bd6;box-shadow:0 0 0 3px #10293b}
+button{font:inherit;font-weight:700;font-size:15px;border:0;border-radius:9px;padding:13px;cursor:pointer;
+  background:#ee6a1e;color:#fff;box-shadow:0 8px 20px -8px #ee6a1e;transition:.15s}
+button:hover{background:#d5570e}
+button:disabled{opacity:.6;cursor:wait}
+.result{margin-top:4px;border-radius:11px;padding:16px;font-size:14px;line-height:1.55;display:none}
+.result.show{display:block}
+.result.ok{background:#0e2d21;border:1px solid #1c6b4a;color:#c9f5e2}
+.result.bad{background:#331a18;border:1px solid #7a2c28;color:#f5c9c6}
+.result h2{font-family:"Archivo",sans-serif;font-size:17px;margin:0 0 8px}
+.result .mono{font-family:"IBM Plex Mono",monospace;font-size:12px;background:#0009;border-radius:7px;
+  padding:9px 11px;margin-top:10px;white-space:pre-wrap;word-break:break-word;color:#cbd6e2}
+.result .hint{margin-top:10px;font-size:12.5px;opacity:.9}
+.foot{padding:14px 26px;border-top:1px solid #24384c;font-size:11.5px;color:#6c7f98;font-family:"IBM Plex Mono",monospace}
+a{color:#3e9bd6}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <h1>📧 Email test</h1>
+    <p>Sends a real test email through your backend and shows exactly what happened.</p>
+  </div>
+  <div class="body">
+    <div>
+      <label for="to">Send a test email to:</label>
+      <input id="to" type="email" placeholder="eshraqahmed2004@gmail.com" autocomplete="email">
+    </div>
+    <button id="btn" onclick="runTest()">Send test email →</button>
+    <div class="result" id="result"></div>
+  </div>
+  <div class="foot" id="foot">Ready.</div>
+</div>
+
+<script>
+var toInput=document.getElementById("to");
+var btn=document.getElementById("btn");
+var result=document.getElementById("result");
+var foot=document.getElementById("foot");
+
+async function runTest(){
+  var to=(toInput.value||"").trim();
+  if(!to){toInput.focus();return;}
+  btn.disabled=true;btn.textContent="Sending…";result.className="result";result.innerHTML="";
+  foot.textContent="Calling /api/test-email …";
+  try{
+    var res=await fetch("/api/test-email?to="+encodeURIComponent(to));
+    var data=await res.json();
+    foot.textContent="Provider: "+(data.provider||"?")+"  ·  HTTP "+res.status;
+    if(data.ok){
+      result.className="result show ok";
+      result.innerHTML='<h2>✅ Sent!</h2>Your email setup works. A test message was sent to <b>'+esc(to)+'</b> via <b>'+esc(data.provider)+'</b>.'
+        +'<div class="hint">Check that inbox (and Spam / All Mail). If it\'s not there in a minute, your provider accepted it but the address may be restricted — tell me the provider shown below.</div>'
+        +'<div class="mono">'+esc(JSON.stringify(data,null,2))+'</div>';
+    }else{
+      result.className="result show bad";
+      var reason=data.error||data.detail||"Unknown error";
+      result.innerHTML='<h2>❌ Did not send</h2>Provider: <b>'+esc(data.provider||"none")+'</b>'
+        +'<div class="hint">'+explain(data.provider,reason)+'</div>'
+        +'<div class="mono">'+esc(reason)+'</div>';
+    }
+  }catch(e){
+    result.className="result show bad";
+    foot.textContent="Request failed.";
+    result.innerHTML='<h2>❌ Couldn\'t reach the server</h2><div class="mono">'+esc(String(e))+'</div>';
+  }finally{
+    btn.disabled=false;btn.textContent="Send test email →";
+  }
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function explain(provider,reason){
+  var r=(reason||"").toLowerCase();
+  if(!provider||provider==="none"||provider==="dry-run") return "No email service is active. The RESEND_API_KEY variable in Railway may be misspelled — it must be exactly RESEND_API_KEY.";
+  if(r.indexOf("only send testing emails")>-1||r.indexOf("verify a domain")>-1||r.indexOf("own email")>-1||r.indexOf("403")>-1) return "Resend is working, but with no verified domain it can only send to YOUR OWN Resend-account email. Try your own address, or add a domain to email anyone.";
+  if(r.indexOf("invalid")>-1&&r.indexOf("api")>-1||r.indexOf("401")>-1) return "The API key is wrong or was revoked. Generate a new one and update the Railway variable.";
+  return "Copy the message below and send it to me — it names the exact problem.";
+}
+// Prefill from ?to= if present
+try{var q=new URLSearchParams(location.search).get("to");if(q)toInput.value=q;}catch(e){}
+</script>
+</body>
+</html>

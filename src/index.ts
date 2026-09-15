@@ -14,7 +14,7 @@ import {
   getFollowUpTemplate,
   saveFollowUpTemplate,
 } from "./settings.js";
-import { checkEmail } from "./notify.js";
+import { checkEmail, sendEmail } from "./notify.js";
 import { runLeadWorkflow } from "./workflow.js";
 
 const app = express();
@@ -147,6 +147,33 @@ app.post("/api/reminders/send-now", async (_req, res) => {
 // provider can authenticate, and the exact reason if it can't.
 app.get("/api/email-check", async (_req, res) => {
   res.json(await checkEmail());
+});
+
+// Diagnostic: actually SEND a test email and report the outcome (or the exact
+// error) as JSON. Powers /test.html. Usage: /api/test-email?to=you@email.com
+app.get("/api/test-email", async (req, res) => {
+  const to = String(req.query.to ?? config.agentEmail ?? "").trim();
+  const check = await checkEmail();
+  if (!to) {
+    return res
+      .status(400)
+      .json({ ok: false, provider: check.provider, error: "Add ?to=your@email.com to the URL." });
+  }
+  try {
+    const result = await sendEmail(
+      to,
+      "✅ Test email from Northline Heating & Air",
+      "If you're reading this, your website's email setup is working. This is a test message sent from your backend.",
+    );
+    res.json({ ok: result.sent, to, provider: check.provider, detail: result.detail });
+  } catch (err) {
+    res.json({
+      ok: false,
+      to,
+      provider: check.provider,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 app.get("/api/health", (_req, res) =>
