@@ -132,6 +132,7 @@ class Item:
     reason: str = ""
     business_days_waiting: int | None = None
     overridden: bool = False  # True when a correction you made decided the status
+    merged_thread_ids: list[str] = field(default_factory=list)  # other chains about the same job
 
     @property
     def company(self) -> str:

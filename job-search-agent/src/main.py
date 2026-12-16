@@ -26,7 +26,7 @@ from .drafts import needs_prep, write_draft, write_prep
 from .extract import ExtractionFailed, ModelClient, extract_thread, fallback_extraction
 from .filter import filter_threads
 from .models import CalendarEvent, Item, Thread, UNKNOWN
-from .status import LABELS, STATUSES, apply_statuses, fmt_date, normalize_status
+from .status import LABELS, STATUSES, apply_statuses, fmt_date, merge_same_role, normalize_status
 
 DB_PATH = PROJECT_DIR / "data" / "agent.db"
 OUTPUT_DIR = PROJECT_DIR / "output"
@@ -131,7 +131,7 @@ def run_pipeline(
 
     items = db.load_items()
     attached = attach_calendar(items, events, now, cfg)
-    apply_statuses(items, now, cfg, db)
+    items = merge_same_role(apply_statuses(items, now, cfg, db))
 
     draft_files: list[Path] = []
     prep_files: dict[str, Path] = {}
@@ -255,7 +255,7 @@ def cmd_list(cfg: Config, db_path: Path | None = None) -> int:
         print("Nothing tracked yet. Run `python -m src.main run` first.")
         return 0
     now = datetime.now(cfg.tz)
-    apply_statuses(items, now, cfg, db)
+    items = merge_same_role(apply_statuses(items, now, cfg, db))
     order = {s: n for n, s in enumerate(STATUSES)}
     items.sort(key=lambda i: (order.get(i.status, 99), i.company.lower()))
     print(f"{'COMPANY':<22} {'ROLE':<30} {'STATUS':<20} {'LAST EMAIL':<11} WHY")

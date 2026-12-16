@@ -150,3 +150,27 @@ def test_new_email_after_correction_cancels_it(item_factory, now, cfg, tmp_path)
     assert newer.status == YOUR_MOVE and not newer.overridden
     assert any("new email came after" in n for n in newer.notes)
     assert older.status == CLOSED and older.overridden
+
+
+def test_same_job_in_two_chains_shows_once(item_factory, now, cfg):
+    from src.status import merge_same_role
+
+    a = item_factory(company="CBRE", role="Debt Analyst Position", thread_type="interview", sent="2026-12-10T09:00")
+    b = item_factory(company="CBRE", role="Debt analyst", sent="2026-12-14T09:00")
+    other = item_factory(company="CBRE", role="Financial Analyst", sent="2026-12-01T09:00")
+    a.thread_id, b.thread_id = "a", "b"
+    items = merge_same_role(apply_statuses([a, b, other], now, cfg))
+    assert len(items) == 2
+    kept = items[0] if items[0].role != "Financial Analyst" else items[1]
+    assert kept is b and kept.business_days_waiting == 1 and kept.merged_thread_ids == ["a"]
+
+
+def test_booked_interview_wins_when_merging(item_factory, now, cfg):
+    from src.status import merge_same_role
+
+    a = item_factory(company="CBRE", role="Debt Analyst", thread_type="interview",
+                     interview_time="2026-12-18T10:00", from_me=False, sent="2026-12-09T09:00")
+    b = item_factory(company="CBRE", role="debt analyst role", sent="2026-12-14T09:00")
+    a.thread_id, b.thread_id = "a", "b"
+    items = merge_same_role(apply_statuses([a, b], now, cfg))
+    assert items == [a] and a.status == INTERVIEW

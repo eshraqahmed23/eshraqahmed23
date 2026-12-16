@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 from .config import Config
-from .models import Item
+from .models import UNKNOWN, Item
 
 CLOSED = "closed"
 INTERVIEW = "interview_scheduled"
@@ -160,6 +161,44 @@ def apply_statuses(items: list[Item], now: datetime, cfg: Config, db=None) -> li
         item.overridden = override is not None
         item.status, item.reason = decide_status(item, now, cfg, override)
     return items
+
+
+_ROLE_FILLER = {"position", "role", "job", "opening", "the", "a", "an"}
+
+
+def role_key(role: str) -> str:
+    """'Debt Analyst Position' and 'Debt analyst' are the same job."""
+    words = re.findall(r"[a-z0-9]+", role.lower())
+    return " ".join(w for w in words if w not in _ROLE_FILLER)
+
+
+def merge_same_role(items: list[Item]) -> list[Item]:
+    """Show one line per job when several email chains are about the same role at the same company.
+
+    The line kept is, in order: one with a booked interview, one where they asked you something,
+    otherwise the chain with the newest email (so waiting days count from your latest message).
+    Run this after apply_statuses.
+    """
+    groups: dict[tuple[str, str], list[Item]] = {}
+    out: list[Item] = []
+    for item in items:
+        key = role_key(item.role) if item.role != UNKNOWN else ""
+        if not key:
+            out.append(item)
+            continue
+        groups.setdefault((item.company.lower(), key), []).append(item)
+    for group in groups.values():
+        if len(group) == 1:
+            out.append(group[0])
+            continue
+        rank = {INTERVIEW: 0, YOUR_MOVE: 1}
+        keep = sorted(group, key=lambda i: (rank.get(i.status, 2), -i.last_message_date.timestamp()))[0]
+        others = len(group) - 1
+        keep.notes.append(f"also covers {others} other email chain{'s' if others > 1 else ''} about this role")
+        keep.merged_thread_ids = [i.thread_id for i in group if i is not keep]
+        out.append(keep)
+    order = {id(i): n for n, i in enumerate(items)}
+    return sorted(out, key=lambda i: order[id(i)])
 
 
 def fmt_dt(dt: datetime, cfg: Config) -> str:
