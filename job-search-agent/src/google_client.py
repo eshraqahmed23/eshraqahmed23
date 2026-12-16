@@ -77,9 +77,85 @@ def get_credentials(interactive: bool = False, token_file: Path = TOKEN_FILE, cr
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     flow = InstalledAppFlow.from_client_secrets_file(str(credentials_file), SCOPES)
-    creds = flow.run_local_server(port=0, open_browser=True)
+    creds = browser_sign_in(flow)
     token_file.write_text(creds.to_json())
     return creds
+
+
+SIGN_IN_TIMEOUT_SECONDS = 300
+_DONE_PAGE = (
+    "<html><body style='font-family:sans-serif;margin:3em'><h2>{title}</h2><p>{text}</p></body></html>"
+)
+
+
+def browser_sign_in(flow, open_browser: bool = True, timeout: float = SIGN_IN_TIMEOUT_SECONDS, server=None):
+    """Sign in through the browser and wait for Google's answer.
+
+    google-auth-oauthlib's own run_local_server() handles exactly one incoming connection. Browsers
+    (Edge especially) sometimes open an empty "preconnect" connection first, which made sign-in fail with
+    "Timed out waiting for response from authorization server". This waits until the real answer
+    from Google arrives, ignoring anything else.
+    """
+    import time
+    import webbrowser
+    import wsgiref.simple_server
+    import wsgiref.util
+    from urllib.parse import parse_qs, urlparse
+
+    result: dict = {}
+
+    def app(environ, start_response):
+        query = environ.get("QUERY_STRING", "")
+        params = parse_qs(query)
+        if "code" in params or "error" in params:
+            result["uri"] = wsgiref.util.request_uri(environ)
+            result["error"] = params.get("error", [None])[0]
+            ok = result["error"] is None
+            page = _DONE_PAGE.format(
+                title="Signed in. You can close this tab." if ok else "Sign-in was not completed.",
+                text="Go back to the terminal window." if ok else "Go back to the terminal window for help.",
+            )
+        else:
+            page = _DONE_PAGE.format(title="Waiting for Google...", text="Finish signing in in the other tab.")
+        start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+        return [page.encode("utf-8")]
+
+    class QuietHandler(wsgiref.simple_server.WSGIRequestHandler):
+        def log_message(self, *args):  # keep the terminal tidy
+            pass
+
+    if server is None:
+        server = wsgiref.simple_server.make_server("localhost", 0, app, handler_class=QuietHandler)
+    else:
+        server.set_app(app)
+    try:
+        flow.redirect_uri = f"http://localhost:{server.server_port}/"
+        auth_url, _ = flow.authorization_url(access_type="offline", prompt="consent")
+        print("Opening your browser to sign in to Google (read-only access to Gmail and Calendar).")
+        print("If it doesn't open, copy this link into your browser:\n\n" + auth_url + "\n")
+        if open_browser:
+            webbrowser.open(auth_url, new=1, autoraise=True)
+        server.timeout = 5
+        deadline = time.monotonic() + timeout
+        while "uri" not in result:
+            if time.monotonic() > deadline:
+                raise SignInRequired(
+                    "Sign-in timed out: Google didn't send an answer within 5 minutes.\n"
+                    "Run `python -m src.main login` again and finish the steps in the browser."
+                )
+            server.handle_request()
+    finally:
+        server.server_close()
+
+    if result["error"]:
+        hint = ""
+        if result["error"] == "access_denied":
+            hint = ("\nIf Google said 'Access blocked', add your Gmail address under Google Auth Platform -> "
+                    "Audience -> Test users, then try again.")
+        raise SignInRequired(f"Google sign-in was not completed ({result['error']}).{hint}")
+    # oauthlib insists on https in the URL it checks, even for this local address.
+    flow.fetch_token(authorization_response=result["uri"].replace("http://", "https://", 1))
+    return flow.credentials
 
 
 def _is_auth_error(e: Exception) -> bool:

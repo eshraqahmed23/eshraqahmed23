@@ -212,3 +212,68 @@ def test_dry_run_lists_subjects_without_calling_model(cfg, monkeypatch, capsys, 
     assert "SKIPPED (2)" in out and "CRE Jobs Weekly" in out
     assert "would give 10 threads (18 emails) to the AI on this computer" in out
     assert "nothing was sent to the AI" in out
+
+
+# --- browser sign-in ----------------------------------------------------------
+
+import socket
+import threading
+import urllib.request
+import wsgiref.simple_server
+
+
+class FakeFlow:
+    def __init__(self):
+        self.redirect_uri = None
+        self.fetched = None
+        self.credentials = "CREDS"
+        self.auth_kwargs = None
+
+    def authorization_url(self, **kw):
+        self.auth_kwargs = kw
+        return "https://accounts.google.com/o/oauth2/auth?fake", "state"
+
+    def fetch_token(self, authorization_response):
+        self.fetched = authorization_response
+
+
+def _run_sign_in(flow, after_start):
+    server = wsgiref.simple_server.make_server("localhost", 0, lambda e, s: [], handler_class=wsgiref.simple_server.WSGIRequestHandler)
+    port = server.server_port
+    out = {}
+
+    def target():
+        try:
+            out["creds"] = gc.browser_sign_in(flow, open_browser=False, timeout=20, server=server)
+        except Exception as e:  # noqa: BLE001
+            out["error"] = e
+
+    t = threading.Thread(target=target)
+    t.start()
+    after_start(port)
+    t.join(25)
+    return out
+
+
+def test_sign_in_survives_browser_preconnect_and_stray_requests(capsys):
+    flow = FakeFlow()
+
+    def browser(port):
+        socket.create_connection(("localhost", port)).close()  # Edge-style empty preconnect
+        urllib.request.urlopen(f"http://localhost:{port}/favicon.ico").read()
+        page = urllib.request.urlopen(f"http://localhost:{port}/?state=state&code=abc123&scope=x").read().decode()
+        assert "Signed in" in page
+
+    out = _run_sign_in(flow, browser)
+    assert out.get("creds") == "CREDS", out
+    assert flow.fetched.startswith("https://localhost:") and "code=abc123" in flow.fetched
+    assert flow.auth_kwargs == {"access_type": "offline", "prompt": "consent"}
+    assert flow.redirect_uri.startswith("http://localhost:")
+
+
+def test_sign_in_denied_explains_test_users():
+    flow = FakeFlow()
+    out = _run_sign_in(flow, lambda port: urllib.request.urlopen(
+        f"http://localhost:{port}/?error=access_denied&state=state").read())
+    assert isinstance(out.get("error"), gc.SignInRequired)
+    assert "Test users" in str(out["error"]) and flow.fetched is None
