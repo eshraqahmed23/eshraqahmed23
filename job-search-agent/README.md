@@ -192,10 +192,10 @@ cp schedule/com.jobsearch.agent.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/com.jobsearch.agent.plist
 ```
 
-- **Windows:** in PowerShell, go to your `job-search-agent` folder and run this once. If the PC was asleep or off at 7:30, it runs as soon as you're back on.
+- **Windows:** in PowerShell, go to your `job-search-agent` folder and run this once. If the PC was asleep or off at 7:30, it runs as soon as you're back on, and it also runs on a laptop that's on battery.
 
 ```bash
-Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "$PWD\.venv\Scripts\pythonw.exe" -Argument "`"$PWD\schedule\run_daily.py`"" -WorkingDirectory "$PWD") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
+Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "$PWD\.venv\Scripts\pythonw.exe" -Argument "`"$PWD\schedule\run_daily.py`"" -WorkingDirectory "$PWD") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2))
 ```
 
 To turn it off: `Unregister-ScheduledTask -TaskName "Job search agent"`. If you move the project folder, turn it off and set it up again.
