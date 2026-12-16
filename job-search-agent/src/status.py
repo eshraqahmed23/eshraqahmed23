@@ -90,6 +90,17 @@ def decide_status(item: Item, now: datetime, cfg: Config, override: str | None =
     today = now.astimezone(tz).date()
     holidays = {date.fromisoformat(h) for h in cfg.holidays}
 
+    if override in (WAITING, FOLLOW_UP):
+        # You said the ball is in their court: keep counting so the follow-up nudge still comes.
+        sent = item.last_message_date.astimezone(tz).date()
+        waited = business_days_between(sent, today, holidays)
+        item.business_days_waiting = waited
+        limit = cfg.follow_up_after_business_days.get(wait_category(ex.thread_type), 10)
+        if override == FOLLOW_UP:
+            return FOLLOW_UP, f"you set this status; no news in {waited} business days"
+        if waited >= limit:
+            return FOLLOW_UP, f"you set this to waiting; no news in {waited} business days (you wait {limit})"
+        return WAITING, f"you set this to waiting; {waited} of {limit} business days"
     if override:
         return override, "you set this status"
 
@@ -135,7 +146,18 @@ def decide_status(item: Item, now: datetime, cfg: Config, override: str | None =
 
 def apply_statuses(items: list[Item], now: datetime, cfg: Config, db=None) -> list[Item]:
     for item in items:
-        override = db.get_override(item.company, item.role) if db is not None else None
+        override = None
+        info = db.get_override_info(item.company, item.role) if db is not None else None
+        if info is not None:
+            status, set_at = info
+            if item.last_message_date > set_at:
+                # A new email arrived after your correction, so work the status out again.
+                note = "a new email came after you set this status, so it was worked out again"
+                if note not in item.notes:
+                    item.notes.append(note)
+            else:
+                override = status
+        item.overridden = override is not None
         item.status, item.reason = decide_status(item, now, cfg, override)
     return items
 

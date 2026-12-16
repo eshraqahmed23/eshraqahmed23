@@ -260,10 +260,10 @@ def cmd_list(cfg: Config, db_path: Path | None = None) -> int:
     items.sort(key=lambda i: (order.get(i.status, 99), i.company.lower()))
     print(f"{'COMPANY':<22} {'ROLE':<30} {'STATUS':<20} {'LAST EMAIL':<11} WHY")
     for i in items:
-        mark = " *" if db.get_override(i.company, i.role) else ""
+        mark = " *" if i.overridden else ""
         print(f"{i.company[:22]:<22} {i.role[:30]:<30} {LABELS.get(i.status, i.status) + mark:<20} "
               f"{fmt_date(i.last_message_date, cfg):<11} {i.reason}")
-    if any(db.get_override(i.company, i.role) for i in items):
+    if any(i.overridden for i in items):
         print("\n* = status you set yourself")
     return 0
 
@@ -281,7 +281,7 @@ def cmd_set(company: str, status: str, role: str | None, db_path: Path | None = 
     known = {i.company.lower() for i in db.load_items()}
     db.set_override(company, norm, role or "")
     scope = f"{company} / {role}" if role else f"every {company} thread"
-    print(f"Saved: {scope} is now '{LABELS[norm]}'. Future runs will keep this until you change it.")
+    print(f"Saved: {scope} is now '{LABELS[norm]}'. Future runs keep this until a new email arrives in that thread.")
     if company.lower() not in known:
         print(f"(Note: no tracked thread is for '{company}' yet. Check the spelling with `python -m src.main list`.)")
     return 0

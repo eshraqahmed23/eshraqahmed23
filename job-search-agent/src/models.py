@@ -131,6 +131,7 @@ class Item:
     status: str = ""
     reason: str = ""
     business_days_waiting: int | None = None
+    overridden: bool = False  # True when a correction you made decided the status
 
     @property
     def company(self) -> str:

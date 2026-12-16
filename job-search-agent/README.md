@@ -52,7 +52,7 @@ Run these from inside the `job-search-agent` folder. **On Windows PowerShell, ty
 | `python -m src.main run --dry-run` | Lists which real Gmail subjects match, without sending anything to the AI. |
 | `python -m src.main run` | The real daily run. |
 | `python -m src.main list` | Shows every tracked company and role with its status. |
-| `python -m src.main set "CBRE" --status closed` | Corrects a status. Add `--role "Capital Markets Analyst"` to change just one role. Use `--status auto` to undo. |
+| `python -m src.main set "CBRE" --status closed` | Corrects a status. Add `--role "Capital Markets Analyst"` to change just one role. Use `--status auto` to undo. A correction lasts until a new email arrives in that thread; then the tool works the status out again. If you set `waiting`, it keeps counting days and still tells you when to follow up. |
 | `python -m src.main login` | Signs in to Google (read-only). |
 | `python -m src.main eval` | Grades the AI on the 12 fake threads, to check it reads emails correctly. |
 

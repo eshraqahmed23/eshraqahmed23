@@ -133,13 +133,20 @@ class DB:
         self.conn.commit()
         return cur.rowcount
 
-    def get_override(self, company: str, role: str) -> str | None:
-        """A role-specific correction wins over a whole-company correction."""
+    def get_override_info(self, company: str, role: str) -> tuple[str, datetime] | None:
+        """(status, when you set it). A role-specific correction wins over a whole-company correction."""
         c, r = company.strip().lower(), role.strip().lower()
-        row = self.conn.execute("SELECT status FROM overrides WHERE company = ? AND role = ?", (c, r)).fetchone()
+        sql = "SELECT status, created_at FROM overrides WHERE company = ? AND role = ?"
+        row = self.conn.execute(sql, (c, r)).fetchone()
         if row is None:
-            row = self.conn.execute("SELECT status FROM overrides WHERE company = ? AND role = ''", (c,)).fetchone()
-        return row["status"] if row else None
+            row = self.conn.execute(sql, (c, "")).fetchone()
+        if row is None:
+            return None
+        return row["status"], datetime.fromisoformat(row["created_at"])
+
+    def get_override(self, company: str, role: str) -> str | None:
+        info = self.get_override_info(company, role)
+        return info[0] if info else None
 
     def all_overrides(self) -> list[sqlite3.Row]:
         return list(self.conn.execute("SELECT * FROM overrides ORDER BY company, role"))

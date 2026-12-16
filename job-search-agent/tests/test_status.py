@@ -126,3 +126,27 @@ def test_status_aliases():
     assert normalize_status("your move") == YOUR_MOVE
     assert normalize_status("closed") == CLOSED
     assert normalize_status("nonsense") is None
+
+
+def test_waiting_correction_keeps_counting_and_nudges(item_factory, now, cfg, tmp_path):
+    db = DB(tmp_path / "t.db")
+    fresh = item_factory(company="Saul", role="Investment Analyst", from_me=False, sent="2026-12-14T09:00")
+    old = item_factory(company="Acme", role="Analyst", from_me=False, sent="2026-11-20T09:00")
+    db.set_override("Saul", WAITING)
+    db.set_override("Acme", WAITING)
+    apply_statuses([fresh, old], now, cfg, db)
+    assert fresh.status == WAITING and fresh.business_days_waiting == 1 and fresh.overridden
+    assert old.status == FOLLOW_UP and "you set this to waiting" in old.reason
+
+
+def test_new_email_after_correction_cancels_it(item_factory, now, cfg, tmp_path):
+    db = DB(tmp_path / "t.db")
+    db.set_override("CBRE", CLOSED)
+    db.conn.execute("UPDATE overrides SET created_at = '2026-12-12T12:00:00+00:00'")
+    db.conn.commit()
+    newer = item_factory(company="CBRE", from_me=False, question="Send availability", sent="2026-12-14T09:00")
+    older = item_factory(company="CBRE", role="Other", from_me=False, question="Q?", sent="2026-12-10T09:00")
+    apply_statuses([newer, older], now, cfg, db)
+    assert newer.status == YOUR_MOVE and not newer.overridden
+    assert any("new email came after" in n for n in newer.notes)
+    assert older.status == CLOSED and older.overridden
