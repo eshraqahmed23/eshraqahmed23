@@ -97,3 +97,18 @@ def test_do_today_capped_at_five(cfg, now, item_factory):
 def test_brief_fits_one_screen(cfg, now, tmp_path):
     text, *_ = _demo(cfg, now, tmp_path)
     assert len(text.splitlines()) <= 40
+
+
+def test_one_line_summary_for_notification(item_factory, now, cfg):
+    from src.brief import one_line_summary
+    from src.status import apply_statuses
+
+    follow = item_factory(company="CBRE", sent="2026-11-20T09:00")
+    reply = item_factory(company="JLL", from_me=False, question="Send availability", sent="2026-12-14T09:00")
+    wait = item_factory(company="GID", sent="2026-12-14T09:00")
+    interview = item_factory(company="Kroll", thread_type="interview", interview_time="2026-12-16T10:00")
+    items = apply_statuses([follow, reply, wait, interview], now, cfg)
+    line = one_line_summary(items, now, cfg)
+    assert line.startswith("2 to do today: reply to JLL, follow up with CBRE.")
+    assert "Interview: Kroll Wed Dec 16, 10:00 AM." in line and "1 waiting on replies." in line
+    assert one_line_summary([wait], now, cfg).startswith("Nothing to do today.")

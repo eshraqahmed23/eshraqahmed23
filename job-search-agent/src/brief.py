@@ -40,6 +40,33 @@ def do_today_order(items: list[Item], today: date) -> list[Item]:
     return sorted([i for i in items if i.status in (YOUR_MOVE, FOLLOW_UP)], key=key)
 
 
+def one_line_summary(items: list[Item], now: datetime, cfg: Config) -> str:
+    """A short line for the desktop notification, e.g. "2 to do today: follow up with CBRE, reply to JLL. 3 waiting." """
+    today = now.astimezone(cfg.tz).date()
+    todo = do_today_order([i for i in items if i.status != CLOSED], today)
+    parts = []
+    if todo:
+        verbs = [("reply to " if i.status == YOUR_MOVE else "follow up with ") + i.company for i in todo[:3]]
+        more = f" and {len(todo) - 3} more" if len(todo) > 3 else ""
+        parts.append(f"{len(todo)} to do today: {', '.join(verbs)}{more}.")
+    else:
+        parts.append("Nothing to do today.")
+    soon = []
+    for i in items:
+        when = _interview(i, cfg)
+        if i.status == INTERVIEW and when and _local_date(when, cfg) <= today + timedelta(days=2):
+            soon.append((when, i))
+    for when, i in sorted(soon, key=lambda x: x[0]):
+        parts.append(f"Interview: {i.company} {fmt_dt(when, cfg)}.")
+    waiting = sum(1 for i in items if i.status == WAITING)
+    if waiting:
+        parts.append(f"{waiting} waiting on replies.")
+    checks = sum(1 for i in items if i.status == CHECK)
+    if checks:
+        parts.append(f"{checks} to check.")
+    return " ".join(parts)
+
+
 def build_brief(
     items: list[Item],
     events: list[CalendarEvent],

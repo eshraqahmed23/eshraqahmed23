@@ -19,7 +19,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Callable
 
-from .brief import build_brief, write_brief
+from .brief import one_line_summary, build_brief, write_brief
 from .config import PROJECT_DIR, Config, load_config, load_env, model_name
 from .db import DB
 from .drafts import needs_prep, write_draft, write_prep
@@ -241,8 +241,10 @@ def cmd_run(cfg: Config) -> int:
     db = DB(DB_PATH)
     source = GoogleSource(cfg)
     now = datetime.now(cfg.tz)
-    text, path, _ = run_pipeline(source, client, db, cfg, now, OUTPUT_DIR, confirm=_confirm_first_run(db),
-                                 progress=True)
+    text, path, items = run_pipeline(source, client, db, cfg, now, OUTPUT_DIR, confirm=_confirm_first_run(db),
+                                     progress=True)
+    # One line for the Windows notification that the weekday schedule shows.
+    (OUTPUT_DIR / "latest-summary.txt").write_text(one_line_summary(items, now, cfg) + "\n", encoding="utf-8")
     print(text)
     print(f"(Saved to {_short(path)})")
     return 0
