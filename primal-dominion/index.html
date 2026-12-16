@@ -104,6 +104,7 @@ h1,h2{font-family:Cinzel,Georgia,serif;margin:0;line-height:1.05}
 #loadmsg{color:var(--dim);font-size:14px}
 #loadbg{height:4px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
 #loadbar{height:100%;width:4%;background:var(--teal);transition:width .3s}
+#fatal{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:20;max-width:min(560px,92vw);background:#2a0f0c;color:#ffd9d2;border:1px solid #ff8a75;border-radius:10px;padding:10px 14px;font:14px/1.4 system-ui,sans-serif;pointer-events:none}
 #pause{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:rgba(4,7,5,.45);font:700 22px Barlow,sans-serif;cursor:pointer}
 #spawns{display:grid;gap:8px;margin-top:14px}
 #touch{display:none}
@@ -217,7 +218,16 @@ body.touch #log{bottom:auto;top:340px}
   </div>
 </div>
 
-<script>setTimeout(()=>{if(!window.__pdBooted){const m=document.getElementById('loadmsg');if(m)m.textContent='The 3D engine could not load. Check your connection and reload the page.'}},25000)</script>
+<script>
+window.pdFatal=(t,soft)=>{if(soft&&window.pdHard)return;if(!soft)window.pdHard=true;const m=document.getElementById('loadmsg'),l=document.getElementById('load');
+  if(m&&l&&!l.hidden){m.textContent=t;m.style.color='#ff9a8a';return}
+  let f=document.getElementById('fatal');if(!f){f=document.createElement('div');f.id='fatal';document.body.appendChild(f)}
+  f.textContent=t;f.hidden=false};
+const pdErr=e=>{const x=e&&(e.reason||e.error||e);const t=(x&&(x.message||x.toString&&x.toString()))||'unknown error';
+  if(/ResizeObserver|pointer ?lock|requestPointerLock|play\(\)|NotAllowedError|AbortError/i.test(t))return;
+  window.pdFatal('Something went wrong: '+String(t).slice(0,180)+' — try reloading, or pick Low graphics.',true)};
+addEventListener('error',pdErr);addEventListener('unhandledrejection',pdErr);
+setTimeout(()=>{if(!window.__pdBooted)window.pdFatal('The 3D engine could not load. Check your connection and reload the page.')},25000)</script>
 <script type="module">
 import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
@@ -309,7 +319,10 @@ if(!QUALS[qName])qName=touchMode?'low':'high';
 const Qv=()=>QUALS[qName];
 
 /* ---------- renderer & scenes ---------- */
-const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'});
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'})}
+catch(e){window.pdFatal('Your browser could not start 3D graphics (WebGL 2 is needed). Turn on hardware acceleration in your browser settings, or try Chrome, Edge, Firefox or Safari.');throw e}
+let safeGfx=false;try{safeGfx=localStorage.getItem('pd-safe')==='1'}catch(e){}
 renderer.setPixelRatio(Math.min(devicePixelRatio,Qv().pr));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.8;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -1407,7 +1420,7 @@ const GradeShader={uniforms:{tDiffuse:{value:null},uTime:{value:0},uUnder:{value
 let composer=null,grade=null,aoPass=null,bloom=null;
 function buildPost(){
   if(composer){composer.renderTarget1.dispose();composer.renderTarget2.dispose();composer=null;aoPass=null}
-  const q=Qv();if(!q.post)return;
+  const q=Qv();if(!q.post||safeGfx)return;
   const rt=new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:q.samples});
   composer=new EffectComposer(renderer,rt);
   composer.addPass(new RenderPass(scene,camera));
@@ -1415,6 +1428,9 @@ function buildPost(){
     const hide=[leafM,pineM,bushM,grass,water,clouds,stars,moon,fxA.pts,fxN.pts,sky],_r=aoPass.render.bind(aoPass);
     aoPass.render=(...a)=>{const v=hide.map(m=>m.visible);hide.forEach(m=>m.visible=false);_r(...a);hide.forEach((m,i)=>m.visible=v[i])};composer.addPass(aoPass)}
   const vp=new RenderPass(vmScene,vmCam);vp.clear=false;vp.clearDepth=true;composer.addPass(vp);
+  composer.addPass(new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:GradeShader.vertexShader,
+    fragmentShader:`uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);
+    if(!(c.r>=0.&&c.r<=1e4))c.r=0.;if(!(c.g>=0.&&c.g<=1e4))c.g=0.;if(!(c.b>=0.&&c.b<=1e4))c.b=0.;gl_FragColor=vec4(min(c.rgb,vec3(64.)),1.);}`}));
   bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.38,.55,.88);composer.addPass(bloom);
   composer.addPass(new OutputPass());
   grade=new ShaderPass(GradeShader);composer.addPass(grade);
@@ -1433,7 +1449,7 @@ function setQuality(q){
   buildPost();resize();
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===q));
 }
-document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>setQuality(b.dataset.q)));
+document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{if(safeGfx){safeGfx=false;try{localStorage.removeItem('pd-safe')}catch(e){}wdChecks=0}setQuality(b.dataset.q)}));
 
 /* ---------- sky update ---------- */
 const sunDir=new V3(),moonDir=new V3(),fogTarget=new THREE.Color(.7,.78,.85);
@@ -1587,8 +1603,24 @@ function render(){
   if(composer)composer.render();
   else{renderer.autoClear=false;renderer.clear();renderer.render(scene,camera);renderer.clearDepth();renderer.render(vmScene,vmCam);renderer.autoClear=true}
 }
+let wdN=0,wdBlack=0,wdChecks=0,frameErr=false;const wdPx=new Uint8Array(4);
+function watchdog(){
+  if(wdChecks>=14||++wdN%25)return;wdChecks++;
+  const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;renderer.setRenderTarget(null);
+  let lit=0;for(const [fx,fy] of [[.5,.5],[.2,.8],[.8,.8],[.25,.3],[.75,.3]]){gl.readPixels(Math.floor(w*fx),Math.floor(h*fy),1,1,gl.RGBA,gl.UNSIGNED_BYTE,wdPx);if(wdPx[0]+wdPx[1]+wdPx[2]>4)lit++}
+  if(lit){wdBlack=0;return}
+  if(++wdBlack<2)return;wdBlack=0;
+  if(!safeGfx){safeGfx=true;try{localStorage.setItem('pd-safe','1')}catch(e){}buildPost();resize();wdChecks=0;
+    msg('Your graphics card had trouble with the post effects, so they were turned off','gold');return}
+  if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true)});wdChecks=0;return}
+  const dbg=gl.getExtension('WEBGL_debug_renderer_info'),gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+  window.pdFatal('The 3D view is rendering black on this device ('+gpu+'). Try Low graphics, or another browser with hardware acceleration on.');
+}
 function frame(now){
   requestAnimationFrame(frame);
+  try{frameBody(now);watchdog()}catch(e){if(!frameErr){frameErr=true;console.error(e);window.pdFatal('Game error: '+(e&&e.message||e)+' — try reloading.')}}
+}
+function frameBody(now){
   let dt=Math.min(.05,(now-lastT)/1000);lastT=now;
   U.uTime.value=now*.001;if(grade)grade.uniforms.uTime.value=now*.001;
   if(!started){titleA+=dt*.025;const t=T[4];camera.position.set(t.x+Math.cos(titleA)*120,60,t.z+Math.sin(titleA)*120);camera.lookAt(t.x,8,t.z);
