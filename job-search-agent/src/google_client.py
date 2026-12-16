@@ -158,6 +158,11 @@ def browser_sign_in(flow, open_browser: bool = True, timeout: float = SIGN_IN_TI
     return flow.credentials
 
 
+def _is_rate_limit(e: Exception) -> bool:
+    status = getattr(getattr(e, "resp", None), "status", None)
+    return status == 429 or (status == 403 and "rateLimitExceeded" in str(e))
+
+
 def _is_auth_error(e: Exception) -> bool:
     from google.auth.exceptions import RefreshError
 
@@ -251,14 +256,21 @@ def parse_thread(raw: dict, my_addresses: set[str]) -> Thread:
 
 def build_query(cfg: Config) -> str:
     terms = [f'"{c}"' for c in cfg.companies] + [f'"{k}"' for k in cfg.keywords]
-    return f"newer_than:{cfg.lookback_days}d -in:chats -in:drafts ({' OR '.join(terms)})"
+    skip = "".join(f" -category:{c}" for c in cfg.gmail_skip_categories)
+    return f"newer_than:{cfg.lookback_days}d -in:chats -in:drafts{skip} ({' OR '.join(terms)})"
 
 
 # --- the read-only client -----------------------------------------------------
 
 class GoogleSource:
-    def __init__(self, cfg: Config, gmail=None, calendar=None, creds=None):
+    # Gmail limits how fast one user can make requests, so space them out and retry if told to slow down.
+    MIN_SECONDS_BETWEEN_CALLS = 0.2
+    RETRIES = 6
+
+    def __init__(self, cfg: Config, gmail=None, calendar=None, creds=None, min_interval: float | None = None):
         self.cfg = cfg
+        self.min_interval = self.MIN_SECONDS_BETWEEN_CALLS if min_interval is None else min_interval
+        self._last_call = 0.0
         if gmail is None or calendar is None:
             from googleapiclient.discovery import build
 
@@ -270,12 +282,27 @@ class GoogleSource:
         self._me: set[str] | None = None
 
     def _call(self, request):
+        import time
+
+        wait = self._last_call + self.min_interval - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
         try:
-            return request.execute()
+            # num_retries makes Google's library wait and retry on "rate limit exceeded" and server errors.
+            return request.execute(num_retries=self.RETRIES)
         except Exception as e:  # noqa: BLE001
             if _is_auth_error(e):
                 raise SignInRequired(SIGN_IN_AGAIN) from e
+            if _is_rate_limit(e):
+                from .extract import SetupProblem
+
+                raise SetupProblem(
+                    "Gmail asked the tool to slow down and kept saying no after several retries.\n"
+                    "Wait a few minutes and run the command again. Nothing was changed in your Gmail."
+                ) from e
             raise
+        finally:
+            self._last_call = time.monotonic()
 
     def my_addresses(self) -> set[str]:
         if self._me is None:

@@ -20,6 +20,10 @@ keywords:
   - next steps
   - offer
 exclude_senders: []
+# Gmail tabs to leave out of the search (marketing mail). Remove a line to search that tab too.
+gmail_skip_categories:
+  - promotions
+  - social
 follow_up_after_business_days:
   interview: 5
   networking: 7

@@ -26,6 +26,7 @@ class Config:
         default_factory=lambda: {"interview": 5, "networking": 7, "application": 10}
     )
     holidays: list[str] = field(default_factory=list)  # optional "YYYY-MM-DD" days to skip
+    gmail_skip_categories: list[str] = field(default_factory=lambda: ["promotions", "social"])
 
     @property
     def tz(self) -> ZoneInfo:
@@ -41,6 +42,7 @@ def load_config(path: Path | None = None) -> Config:
     cfg.keywords = [str(k) for k in (cfg.keywords or [])]
     cfg.exclude_senders = [str(s).lower() for s in (cfg.exclude_senders or [])]
     cfg.holidays = [str(h) for h in (cfg.holidays or [])]
+    cfg.gmail_skip_categories = [str(c).lower() for c in (cfg.gmail_skip_categories or [])]
     return cfg
 
 

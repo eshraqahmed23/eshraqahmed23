@@ -32,7 +32,7 @@ class Req:
     def __init__(self, result, log, name):
         self.result, self.log, self.name = result, log, name
 
-    def execute(self):
+    def execute(self, num_retries=0):
         self.log.append(self.name)
         if isinstance(self.result, Exception):
             raise self.result
@@ -110,7 +110,7 @@ def test_fetch_threads_parses_gmail(cfg):
         gmail_msg("c", "Alex <alex@example.com>", "Re: CBRE interview", "unsent", t0.replace(hour=17), ["DRAFT"]),
     ]}
     gmail = FakeGmail([raw])
-    src = gc.GoogleSource(cfg, gmail=gmail, calendar=FakeCalendar([]))
+    src = gc.GoogleSource(cfg, min_interval=0, gmail=gmail, calendar=FakeCalendar([]))
     [thread] = src.fetch_threads()
     assert thread.subject == "CBRE interview"
     assert [m.message_id for m in thread.messages] == ["a", "b"]  # draft dropped
@@ -125,7 +125,7 @@ def test_html_body_and_bulk_header(cfg):
     t0 = datetime(2026, 12, 10, tzinfo=timezone.utc)
     raw = {"id": "T2", "messages": [gmail_msg("a", "News <n@x.com>", "Weekly", "<p>Hello&nbsp;<b>there</b></p>", t0,
                                               html=True, unsubscribe=True)]}
-    [thread] = gc.GoogleSource(cfg, gmail=FakeGmail([raw]), calendar=FakeCalendar([])).fetch_threads()
+    [thread] = gc.GoogleSource(cfg, min_interval=0, gmail=FakeGmail([raw]), calendar=FakeCalendar([])).fetch_threads()
     assert thread.messages[0].body == "Hello there" and thread.messages[0].bulk
 
 
@@ -134,7 +134,7 @@ def test_max_emails_per_run(cfg):
     t0 = datetime(2026, 12, 10, tzinfo=timezone.utc)
     raws = [{"id": f"T{i}", "messages": [gmail_msg(f"{i}a", "x <x@cbre.com>", "s", "b", t0),
                                           gmail_msg(f"{i}b", "x <x@cbre.com>", "s", "b", t0)]} for i in range(5)]
-    threads = gc.GoogleSource(cfg, gmail=FakeGmail(raws), calendar=FakeCalendar([])).fetch_threads()
+    threads = gc.GoogleSource(cfg, min_interval=0, gmail=FakeGmail(raws), calendar=FakeCalendar([])).fetch_threads()
     assert sum(len(t.messages) for t in threads) <= 3
 
 
@@ -147,7 +147,7 @@ def test_calendar_events_matched_to_companies(cfg):
         {"id": "3", "summary": "JLL career fair", "start": {"date": "2026-12-17"}},
     ])
     now = datetime(2026, 12, 15, tzinfo=timezone.utc)
-    events = gc.GoogleSource(cfg, gmail=FakeGmail([]), calendar=cal).fetch_events(now)
+    events = gc.GoogleSource(cfg, min_interval=0, gmail=FakeGmail([]), calendar=cal).fetch_events(now)
     assert [(e.company, e.attendees) for e in events] == [("Kroll", ["Pat Lee"])]
     assert cal.kw["calendarId"] == "primary" and cal.kw["singleEvents"] is True
     assert cal.log == ["events.list"]
@@ -157,7 +157,7 @@ def test_expired_sign_in_gives_clear_message(cfg):
     from google.auth.exceptions import RefreshError
 
     gmail = FakeGmail([], error=RefreshError("invalid_grant: Token has been expired or revoked."))
-    src = gc.GoogleSource(cfg, gmail=gmail, calendar=FakeCalendar([]))
+    src = gc.GoogleSource(cfg, min_interval=0, gmail=gmail, calendar=FakeCalendar([]))
     with pytest.raises(gc.SignInRequired, match="sign in again|sign-in has expired"):
         src.fetch_threads()
 
@@ -277,3 +277,43 @@ def test_sign_in_denied_explains_test_users():
         f"http://localhost:{port}/?error=access_denied&state=state").read())
     assert isinstance(out.get("error"), gc.SignInRequired)
     assert "Test users" in str(out["error"]) and flow.fetched is None
+
+
+def test_query_skips_promotions_and_social(cfg):
+    q = gc.build_query(cfg)
+    assert "-category:promotions" in q and "-category:social" in q
+
+
+def test_requests_are_spaced_out_and_retried(cfg):
+    import time
+
+    class Timed:
+        def __init__(self):
+            self.times, self.retries = [], []
+
+        def execute(self, num_retries=0):
+            self.times.append(time.monotonic())
+            self.retries.append(num_retries)
+            return {}
+
+    src = gc.GoogleSource(cfg, gmail=FakeGmail([]), calendar=FakeCalendar([]), min_interval=0.05)
+    req = Timed()
+    for _ in range(3):
+        src._call(req)
+    assert all(b - a >= 0.045 for a, b in zip(req.times, req.times[1:]))
+    assert req.retries == [gc.GoogleSource.RETRIES] * 3
+
+
+def test_rate_limit_that_never_clears_gives_plain_message(cfg):
+    from googleapiclient.errors import HttpError
+
+    from src.extract import SetupProblem
+
+    class Resp(dict):
+        status = 403
+        reason = "Forbidden"
+
+    err = HttpError(Resp(), b'{"error": {"errors": [{"reason": "rateLimitExceeded"}], "message": "Quota exceeded"}}')
+    src = gc.GoogleSource(cfg, gmail=FakeGmail([], error=err), calendar=FakeCalendar([]), min_interval=0)
+    with pytest.raises(SetupProblem, match="slow down"):
+        src.fetch_threads()

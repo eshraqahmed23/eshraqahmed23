@@ -219,6 +219,7 @@ Your computer needs to be on (and awake) at that time.
 | `exclude_senders` | Email addresses or domains to always ignore. |
 | `follow_up_after_business_days` | How long to wait before suggesting a follow-up. |
 | `holidays` | Optional list of dates (`"2026-12-25"`) not counted as business days. |
+| `gmail_skip_categories` | Gmail tabs left out of the search (default: Promotions and Social, which are full of marketing mail). |
 
 The AI is chosen in `.env`: `AI_PROVIDER` (`ollama` or `anthropic`), `OLLAMA_MODEL` (default `gemma4`), and `ANTHROPIC_MODEL`.
 
@@ -253,4 +254,5 @@ The tests use the fake emails and pretend versions of Google and the AI, so they
 | It's very slow | Normal for a local AI on a laptop. Switch to `gemma4:e2b` (setup step 2), or let the weekday schedule run it before you're up. |
 | "AI_PROVIDER is 'anthropic' but there's no ANTHROPIC_API_KEY" | Add the key to `.env`, or set `AI_PROVIDER=ollama`. |
 | Google says "Access blocked" | Add your address as a test user (setup step 4.2). |
+| "Gmail asked the tool to slow down" | Wait a few minutes and run it again. It already waits and retries on its own. |
 | Something else | Look at the last lines of `logs/agent.log`. |
