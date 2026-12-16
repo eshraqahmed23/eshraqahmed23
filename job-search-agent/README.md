@@ -192,11 +192,13 @@ cp schedule/com.jobsearch.agent.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/com.jobsearch.agent.plist
 ```
 
-- **Windows:** run this once, replacing the path with yours:
+- **Windows:** in PowerShell, go to your `job-search-agent` folder and run this once. If the PC was asleep or off at 7:30, it runs as soon as you're back on.
 
 ```bash
-schtasks /create /tn "Job search agent" /tr "C:\path\to\job-search-agent\schedule\run_daily.bat" /sc weekly /d MON,TUE,WED,THU,FRI /st 07:30
+Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "$PWD\schedule\run_daily.bat") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
 ```
+
+To turn it off: `Unregister-ScheduledTask -TaskName "Job search agent"`. If you move the project folder, turn it off and set it up again.
 
 - **Linux:** run `crontab -e` and add this line, with your path:
 
