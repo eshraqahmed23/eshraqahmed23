@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
@@ -98,6 +97,7 @@ def run_pipeline(
     demo: bool = False,
     confirm: Callable[[int, int], bool] | None = None,
     model_drafts: bool = True,
+    progress: bool = False,
 ) -> tuple[str, Path, list[Item]]:
     threads = source.fetch_threads()
     events = source.fetch_events(now)
@@ -110,12 +110,14 @@ def run_pipeline(
     if kept and confirm is not None:
         emails = sum(len(t.messages) for t in kept)
         if not confirm(len(kept), emails):
-            raise SystemExit("Stopped before sending anything to the Anthropic API.")
+            raise SystemExit("Stopped before the AI read anything.")
 
     for r in results:
         if not r.keep:
             db.mark_processed(r.thread.thread_id, [m.message_id for m in r.thread.messages])
-    for thread in kept:
+    for n, thread in enumerate(kept, 1):
+        if progress:
+            print(f"Reading {n} of {len(kept)}: {thread.subject[:70]}", file=sys.stderr, flush=True)
         if client is None:
             ex, notes = fallback_extraction(thread, cfg, "no model available")
         else:
@@ -195,13 +197,24 @@ def cmd_dry_run(cfg: Config) -> int:
     for e in events:
         print(f"  * {e.start.astimezone(cfg.tz):%a %b %d %I:%M %p}  {e.summary}")
     emails = sum(len(t.messages) for t in new_kept)
-    print(f"\nA real run would send {len(new_kept)} threads ({emails} emails) to the Anthropic API.")
+    from .config import ai_provider
+    from .extract import provider_label
+
+    where = "to the Anthropic API" if ai_provider() == "anthropic" else "to the AI on this computer (they stay here)"
+    print(f"\nA real run would give {len(new_kept)} threads ({emails} emails) {where}.")
+    print(f"AI: {provider_label()}")
     print("Dry run: nothing was sent to the AI and nothing was saved.")
     return 0
 
 
 def _confirm_first_run(db: DB) -> Callable[[int, int], bool]:
+    from .config import ai_provider
+
     def confirm(threads: int, emails: int) -> bool:
+        if ai_provider() != "anthropic":
+            print(f"The AI on this computer will read {emails} emails ({threads} threads). "
+                  "They don't leave your computer.", file=sys.stderr)
+            return True
         print(f"This run will send the text of {emails} emails ({threads} threads) to the Anthropic API.")
         if db.get_meta("first_run_confirmed"):
             return True
@@ -221,17 +234,15 @@ def _confirm_first_run(db: DB) -> Callable[[int, int], bool]:
 
 
 def cmd_run(cfg: Config) -> int:
-    from .extract import AnthropicClient
+    from .extract import make_client
     from .google_client import GoogleSource
 
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("No ANTHROPIC_API_KEY found. Add it to the .env file in this folder (see .env.example).")
-        return 2
+    client = make_client()
     db = DB(DB_PATH)
     source = GoogleSource(cfg)
-    client = AnthropicClient()
     now = datetime.now(cfg.tz)
-    text, path, _ = run_pipeline(source, client, db, cfg, now, OUTPUT_DIR, confirm=_confirm_first_run(db))
+    text, path, _ = run_pipeline(source, client, db, cfg, now, OUTPUT_DIR, confirm=_confirm_first_run(db),
+                                 progress=True)
     print(text)
     print(f"(Saved to {_short(path)})")
     return 0
@@ -284,14 +295,11 @@ def cmd_login() -> int:
 
 
 def cmd_eval(cfg: Config) -> int:
-    """Run the real model on the 12 fake threads and grade it. Needs ANTHROPIC_API_KEY."""
+    """Run the real AI on the 12 fake threads and grade it."""
     from .demo import FixtureSource, demo_now, expected
-    from .extract import AnthropicClient
+    from .extract import make_client, provider_label
     from .status import decide_status
 
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("No ANTHROPIC_API_KEY found. Add it to .env first.")
-        return 2
     exp = expected()["threads"]
     source = FixtureSource(cfg)
     now = demo_now(cfg)
@@ -299,9 +307,10 @@ def cmd_eval(cfg: Config) -> int:
     events = source.fetch_events(now)
     kept, results = filter_threads(threads, cfg)
     kept_ids = {t.thread_id for t in kept}
-    client = AnthropicClient()
+    client = make_client()
     score = 0
-    print(f"Model: {model_name()}\n")
+    print(f"AI: {provider_label()}", flush=True)
+    print("A local AI can take a minute or more per email thread. Please leave this window open.\n", flush=True)
     items = []
     for t in threads:
         want = exp[t.thread_id]
@@ -310,6 +319,7 @@ def cmd_eval(cfg: Config) -> int:
             score += ok
             print(f"{'PASS' if ok else 'FAIL'}  {t.thread_id:<22} filtered out: {not (t.thread_id in kept_ids)}")
             continue
+        print(f"  reading {t.thread_id} ...", flush=True)
         try:
             ex, notes = extract_thread(t, client, cfg)
         except ExtractionFailed as e:
@@ -359,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     load_env()
     setup_logging()
     cfg = load_config()
+    from .extract import SetupProblem
     from .google_client import SignInRequired
 
     try:
@@ -376,6 +387,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "eval":
             return cmd_eval(cfg)
+    except SetupProblem as e:
+        log.error("setup problem: %s", str(e).splitlines()[0])
+        print(str(e), file=sys.stderr)
+        return 2
     except SignInRequired as e:
         log.error("sign-in needed: %s", str(e).splitlines()[0])
         print(str(e), file=sys.stderr)

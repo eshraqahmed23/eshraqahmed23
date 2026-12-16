@@ -210,5 +210,5 @@ def test_dry_run_lists_subjects_without_calling_model(cfg, monkeypatch, capsys, 
     out = capsys.readouterr().out
     assert "CBRE Financial Analyst - interview invitation" in out
     assert "SKIPPED (2)" in out and "CRE Jobs Weekly" in out
-    assert "would send 10 threads (18 emails)" in out
+    assert "would give 10 threads (18 emails) to the AI on this computer" in out
     assert "nothing was sent to the AI" in out

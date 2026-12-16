@@ -1,7 +1,7 @@
-"""Stage 4 'done when': the real model is right on at least 11 of 12 fake threads.
+"""Stage 4 'done when': the real AI is right on at least 11 of 12 fake threads.
 
-Skipped unless ANTHROPIC_API_KEY is set. Run it with:
-    python -m pytest tests/test_live_eval.py -m live -s
+Skipped unless you ask for it, because it needs a real AI (Ollama running, or an API key) and takes minutes:
+    LIVE_EVAL=1 python -m pytest tests/test_live_eval.py -s
 or simply:
     python -m src.main eval
 """
@@ -13,8 +13,10 @@ import pytest
 pytestmark = pytest.mark.live
 
 
-@pytest.mark.skipif(not os.environ.get("ANTHROPIC_API_KEY"), reason="needs ANTHROPIC_API_KEY in .env")
-def test_real_model_scores_at_least_11_of_12(cfg):
+@pytest.mark.skipif(not os.environ.get("LIVE_EVAL"), reason="set LIVE_EVAL=1 to run the real AI")
+def test_real_ai_scores_at_least_11_of_12(cfg):
+    from src.config import load_env
     from src.main import cmd_eval
 
+    load_env()
     assert cmd_eval(cfg) == 0

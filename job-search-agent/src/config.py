@@ -54,3 +54,25 @@ def load_env() -> None:
 
 def model_name() -> str:
     return os.environ.get("ANTHROPIC_MODEL", "").strip() or DEFAULT_MODEL
+
+
+def ai_provider() -> str:
+    """'ollama' (free, runs on your computer; the default) or 'anthropic' (paid API)."""
+    value = os.environ.get("AI_PROVIDER", "").strip().lower()
+    return "anthropic" if value == "anthropic" else "ollama"
+
+
+DEFAULT_OLLAMA_MODEL = "gemma4"
+
+
+def ollama_settings() -> dict:
+    def flag(name: str, default: bool) -> bool:
+        v = os.environ.get(name, "").strip().lower()
+        return default if not v else v in ("1", "true", "yes", "on")
+
+    return {
+        "model": os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_OLLAMA_MODEL,
+        "url": os.environ.get("OLLAMA_URL", "").strip() or "http://localhost:11434",
+        "num_ctx": int(os.environ.get("OLLAMA_NUM_CTX", "").strip() or 16384),
+        "think": flag("OLLAMA_THINK", False),
+    }

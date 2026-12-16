@@ -44,12 +44,20 @@ def test_set_auto_removes_correction(capsys, db_path):
     assert DB(db_path).get_override("JLL", "") is None
 
 
-def test_run_without_key_explains(capsys, db_path):
+def test_anthropic_without_key_explains(capsys, db_path, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "anthropic")
     assert main.main(["run"]) == 2
-    assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
+    assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def test_local_ai_does_not_ask_and_says_emails_stay_here(monkeypatch, capsys, db_path):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert main._confirm_first_run(DB(db_path))(10, 18) is True
+    assert "don't leave your computer" in capsys.readouterr().err
 
 
 def test_first_real_run_asks_and_shows_email_count(monkeypatch, capsys, db_path):
+    monkeypatch.setenv("AI_PROVIDER", "anthropic")
     db = DB(db_path)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "no")
@@ -62,6 +70,7 @@ def test_first_real_run_asks_and_shows_email_count(monkeypatch, capsys, db_path)
 
 
 def test_first_run_never_auto_approves_when_scheduled(monkeypatch, capsys, db_path):
+    monkeypatch.setenv("AI_PROVIDER", "anthropic")
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert main._confirm_first_run(DB(db_path))(3, 5) is False
 

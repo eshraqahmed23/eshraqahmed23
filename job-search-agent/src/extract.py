@@ -129,6 +129,99 @@ class AnthropicClient:
             raise ExtractionFailed(f"the model returned invalid JSON: {e}") from e
 
 
+class SetupProblem(Exception):
+    """Something the person has to fix (Ollama not open, model not downloaded). Stops the run."""
+
+
+class OllamaClient:
+    """Free AI that runs on your own computer through Ollama (https://ollama.com).
+
+    Email text never leaves your computer. Like the Anthropic client, it never passes `tools`,
+    so the model can only return text.
+    """
+
+    def __init__(self, model: str | None = None, url: str | None = None, num_ctx: int | None = None,
+                 think: bool | None = None, timeout: float = 900, opener: Any = None):
+        from .config import ollama_settings
+
+        s = ollama_settings()
+        self.model = model or s["model"]
+        self.url = (url or s["url"]).rstrip("/")
+        self.num_ctx = num_ctx or s["num_ctx"]
+        self.think = s["think"] if think is None else think
+        self.timeout = timeout
+        self._open = opener  # tests pass a fake here
+
+    def _post(self, path: str, body: dict) -> dict:
+        import urllib.error
+        import urllib.request
+
+        req = urllib.request.Request(
+            self.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+        )
+        opener = self._open or (lambda r, timeout: urllib.request.urlopen(r, timeout=timeout))
+        try:
+            with opener(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:300]
+            if e.code == 404 and "not found" in detail.lower():
+                raise SetupProblem(
+                    f"The AI model '{self.model}' isn't downloaded yet. In a terminal, run:\n\n"
+                    f"    ollama pull {self.model}\n"
+                ) from e
+            raise ExtractionFailed(f"Ollama returned an error ({e.code}): {detail}") from e
+        except urllib.error.URLError as e:
+            raise SetupProblem(
+                "Couldn't reach Ollama on this computer. Open the Ollama app (Start menu on Windows, "
+                "Applications on Mac) and try again.\n"
+                f"(Tried {self.url})"
+            ) from e
+        except TimeoutError as e:
+            raise ExtractionFailed("the local AI took too long to answer") from e
+
+    def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 16000) -> dict:
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "stream": False,
+            "format": schema,
+            "think": self.think,
+            "options": {"temperature": 0, "num_ctx": self.num_ctx, "num_predict": min(max_tokens, 4096)},
+        }
+        data = self._post("/api/chat", body)
+        if data.get("done_reason") == "length":
+            raise ExtractionFailed("the local AI's answer was cut off")
+        text = (data.get("message") or {}).get("content", "")
+        if not text.strip():
+            raise ExtractionFailed("the local AI returned no text")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as e:
+            raise ExtractionFailed(f"the local AI returned invalid JSON: {e}") from e
+
+
+def make_client() -> ModelClient:
+    """Pick the AI from .env: AI_PROVIDER=ollama (free, on your computer) or anthropic (paid API)."""
+    from .config import ai_provider
+
+    if ai_provider() == "anthropic":
+        import os
+
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise SetupProblem("AI_PROVIDER is 'anthropic' but there's no ANTHROPIC_API_KEY in .env.")
+        return AnthropicClient()
+    return OllamaClient()
+
+
+def provider_label() -> str:
+    from .config import ai_provider, ollama_settings
+
+    if ai_provider() == "anthropic":
+        return f"Anthropic API ({model_name()})"
+    return f"Ollama on this computer ({ollama_settings()['model']})"
+
+
 # --- prompt building -------------------------------------------------------
 
 def _escape(text: str) -> str:

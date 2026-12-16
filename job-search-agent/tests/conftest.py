@@ -11,7 +11,8 @@ from src.models import Extraction, Item
 def _no_real_keys(monkeypatch, request):
     """Tests never touch a real Google account or the real API (except the opt-in live test)."""
     if "live" not in request.keywords:
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        for name in ("ANTHROPIC_API_KEY", "AI_PROVIDER", "OLLAMA_MODEL", "OLLAMA_URL", "OLLAMA_NUM_CTX", "OLLAMA_THINK"):
+            monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

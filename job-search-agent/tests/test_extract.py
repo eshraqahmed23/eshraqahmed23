@@ -143,3 +143,80 @@ def test_quote_matching_tolerates_whitespace_and_quotes():
 def test_prompt_rules_present():
     for rule in ["Never invent", '"unknown"', '"none"', "without converting time zones"]:
         assert rule in SYSTEM_PROMPT
+
+
+# --- the free local AI (Ollama) ----------------------------------------------
+
+import io
+import urllib.error
+
+from src.extract import OllamaClient, SetupProblem, make_client
+
+
+class FakeOllama:
+    """Pretends to be Ollama's /api/chat endpoint."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.requests = []
+
+    def __call__(self, req, timeout):
+        self.requests.append({"url": req.full_url, "body": json.loads(req.data)})
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return io.BytesIO(json.dumps(reply).encode())
+
+
+def ollama_reply(answer, done_reason="stop"):
+    return {"model": "gemma4", "message": {"role": "assistant", "content": json.dumps(answer)},
+            "done": True, "done_reason": done_reason}
+
+
+def test_local_ai_is_the_default():
+    assert isinstance(make_client(), OllamaClient)
+
+
+def test_anthropic_needs_a_key(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "anthropic")
+    with pytest.raises(SetupProblem, match="ANTHROPIC_API_KEY"):
+        make_client()
+
+
+def test_ollama_request_has_no_tools_and_uses_schema(cfg, threads):
+    fake = FakeOllama(ollama_reply(good("t10-gid")))
+    client = OllamaClient(model="gemma4", url="http://localhost:11434", opener=fake)
+    ex, notes = extract_thread(threads["t10-gid"], client, cfg)
+    assert ex.company == "GID" and ex.thread_type == "application"
+    req = fake.requests[0]
+    assert req["url"] == "http://localhost:11434/api/chat"
+    body = req["body"]
+    assert "tools" not in body
+    assert body["format"] == EXTRACTION_SCHEMA and body["stream"] is False
+    assert body["options"]["temperature"] == 0 and body["options"]["num_ctx"] >= 8192
+    assert body["messages"][0] == {"role": "system", "content": SYSTEM_PROMPT}
+
+
+def test_ollama_settings_from_env(monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODEL", "gemma4:e2b")
+    monkeypatch.setenv("OLLAMA_THINK", "yes")
+    c = OllamaClient()
+    assert c.model == "gemma4:e2b" and c.think is True
+
+
+def test_ollama_not_running_gives_plain_message(cfg, threads):
+    fake = FakeOllama(urllib.error.URLError("connection refused"))
+    with pytest.raises(SetupProblem, match="Open the Ollama app"):
+        extract_thread(threads["t06-nextera"], OllamaClient(opener=fake), cfg)
+
+
+def test_model_not_downloaded_gives_pull_command(cfg, threads):
+    err = urllib.error.HTTPError("u", 404, "nf", {}, io.BytesIO(b'{"error":"model \\"gemma4\\" not found, try pulling it first"}'))
+    with pytest.raises(SetupProblem, match="ollama pull gemma4"):
+        extract_thread(threads["t06-nextera"], OllamaClient(model="gemma4", opener=FakeOllama(err)), cfg)
+
+
+def test_ollama_cut_off_or_bad_json_is_retried(cfg, threads):
+    fake = FakeOllama(ollama_reply(good("t06-nextera"), done_reason="length"), ollama_reply(good("t06-nextera")))
+    ex, _ = extract_thread(threads["t06-nextera"], OllamaClient(opener=fake), cfg)
+    assert ex.company == "NextEra" and len(fake.requests) == 2
