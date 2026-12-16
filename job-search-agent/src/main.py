@@ -7,6 +7,7 @@
     python -m src.main set "CBRE" --status closed [--role "Capital Markets Analyst"]
     python -m src.main login           sign in to Google (read-only)
     python -m src.main eval            score the AI on the 12 fake threads (uses your API key)
+    python -m src.main scheduled       what the weekday schedule runs (log + Windows notification)
 """
 
 from __future__ import annotations
@@ -221,7 +222,7 @@ def _confirm_first_run(db: DB) -> Callable[[int, int], bool]:
         print("This is your first real run. The text of those emails leaves your computer and goes to Anthropic")
         print("to be read by the AI. Nothing in Gmail is changed. Run `python -m src.main run --dry-run` first")
         print("if you want to see exactly which emails these are.")
-        if not sys.stdin.isatty():
+        if sys.stdin is None or not sys.stdin.isatty():
             print("Not running interactively, so stopping. Run it once by hand to approve.")
             return False
         answer = input("Type yes to continue: ").strip().lower()
@@ -366,29 +367,42 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--role", help="only change one role at this company")
     sub.add_parser("login", help="sign in to Google (read-only)")
     sub.add_parser("eval", help="grade the AI on the fake threads (uses your API key)")
+    sub.add_parser("scheduled", help="what the weekday schedule runs: real run + log + notification")
     args = parser.parse_args(argv)
 
     load_env()
     setup_logging()
     cfg = load_config()
+    if args.command == "scheduled":
+        return cmd_scheduled(cfg)
+    return _guarded(lambda: _dispatch(args, cfg))
+
+
+def _dispatch(args, cfg: Config) -> int:
+    if args.command == "run":
+        if args.demo:
+            return cmd_run_demo(cfg)
+        if args.dry_run:
+            return cmd_dry_run(cfg)
+        return cmd_run(cfg)
+    if args.command == "list":
+        return cmd_list(cfg)
+    if args.command == "set":
+        return cmd_set(args.company, args.status, args.role)
+    if args.command == "login":
+        return cmd_login()
+    if args.command == "eval":
+        return cmd_eval(cfg)
+    return 0
+
+
+def _guarded(fn: Callable[[], int]) -> int:
+    """Run a command and turn known problems into plain-English messages and exit codes."""
     from .extract import SetupProblem
     from .google_client import SignInRequired
 
     try:
-        if args.command == "run":
-            if args.demo:
-                return cmd_run_demo(cfg)
-            if args.dry_run:
-                return cmd_dry_run(cfg)
-            return cmd_run(cfg)
-        if args.command == "list":
-            return cmd_list(cfg)
-        if args.command == "set":
-            return cmd_set(args.company, args.status, args.role)
-        if args.command == "login":
-            return cmd_login()
-        if args.command == "eval":
-            return cmd_eval(cfg)
+        return fn()
     except SetupProblem as e:
         log.error("setup problem: %s", str(e).splitlines()[0])
         print(str(e), file=sys.stderr)
@@ -402,6 +416,51 @@ def main(argv: list[str] | None = None) -> int:
         log.exception("run failed")
         print(friendly or f"Something went wrong: {e}\nDetails are in logs/agent.log", file=sys.stderr)
         return 1
+
+
+# --- weekday schedule -------------------------------------------------------------
+
+def _notify(title: str, open_path: Path, text: str = "", text_file: Path | None = None) -> None:
+    """Windows only: show a notification (schedule/notify.ps1). Elsewhere this does nothing."""
+    if sys.platform != "win32":
+        return
+    import subprocess
+
+    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+           "-File", str(PROJECT_DIR / "schedule" / "notify.ps1"), "-Title", title, "-Open", str(open_path)]
+    if text_file is not None:
+        cmd += ["-TextFile", str(text_file)]
+    if text:
+        cmd += ["-Text", text]
+    try:
+        subprocess.run(cmd, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001
+        log.exception("could not show the notification")
+
+
+def cmd_scheduled(cfg: Config) -> int:
+    """What the weekday schedule runs: the real run, with everything it prints saved to
+    logs/scheduled.log, then a notification (Windows) that opens the brief or the error."""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    LOG_DIR.mkdir(exist_ok=True)
+    buf = io.StringIO()
+    with redirect_stdout(buf), redirect_stderr(buf):
+        rc = _guarded(lambda: cmd_run(cfg))
+    out = buf.getvalue()
+    last_run = LOG_DIR / "last-run.txt"
+    last_run.write_text(out, encoding="utf-8")
+    with open(LOG_DIR / "scheduled.log", "a", encoding="utf-8") as f:
+        f.write(f"=== {datetime.now():%a %m/%d/%Y %H:%M:%S} ===\n{out}")
+        if rc:
+            f.write(f"ERROR: run failed with exit code {rc} (see logs/agent.log)\n")
+    if rc:
+        _notify("Job search agent needs you", last_run, text="This morning's run didn't finish. Click to see why.")
+        return rc
+    briefs = sorted(OUTPUT_DIR.glob("*-brief.md"))
+    if briefs:
+        _notify("Job search brief", briefs[-1], text_file=OUTPUT_DIR / "latest-summary.txt")
     return 0
 
 

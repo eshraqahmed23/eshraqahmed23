@@ -87,3 +87,36 @@ def test_sign_in_error_is_shown_plainly(monkeypatch, capsys, db_path):
     monkeypatch.setattr(gc, "GoogleSource", expired)
     assert main.main(["run"]) == 3
     assert "python -m src.main login" in capsys.readouterr().err
+
+
+def test_scheduled_logs_output_and_notifies(tmp_path, monkeypatch):
+    import src.main as m
+
+    monkeypatch.setattr(m, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(m, "OUTPUT_DIR", tmp_path / "output")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "2026-12-16-brief.md").write_text("brief")
+    shown = []
+    monkeypatch.setattr(m, "_notify", lambda title, path, **kw: shown.append((title, path.name)))
+
+    def ok_run(cfg):
+        print("# Job search brief")
+        return 0
+
+    monkeypatch.setattr(m, "cmd_run", ok_run)
+    assert m.main(["scheduled"]) == 0
+    log = (tmp_path / "logs" / "scheduled.log").read_text()
+    assert log.startswith("=== ") and "# Job search brief" in log
+    assert shown == [("Job search brief", "2026-12-16-brief.md")]
+
+    from src.google_client import SignInRequired
+
+    def needs_sign_in(cfg):
+        raise SignInRequired("Please sign in to Google again: python -m src.main login")
+
+    monkeypatch.setattr(m, "cmd_run", needs_sign_in)
+    assert m.main(["scheduled"]) == 3
+    assert "sign in to Google again" in (tmp_path / "logs" / "last-run.txt").read_text()
+    assert "ERROR: run failed with exit code 3" in (tmp_path / "logs" / "scheduled.log").read_text()
+    assert shown[-1] == ("Job search agent needs you", "last-run.txt")
+    assert (tmp_path / "logs" / "scheduled.log").read_text().count("=== ") == 2

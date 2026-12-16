@@ -180,7 +180,7 @@ Go through every line. If a status is wrong, fix it with `set`. Your fixes are k
 
 ### 8. Weekday schedule (only after you've reviewed the first run)
 
-Ready-made files are in `schedule/`. They run the agent at 7:30 AM Monday to Friday and write everything it prints, including errors, to `logs/scheduled.log`. Detailed errors go to `logs/agent.log`. On Windows, a notification appears in the corner of the screen when the run finishes, with a one-line summary (for example "1 to do today: follow up with CBRE. 2 waiting on replies."); click it to open the brief. If something went wrong (for example Google wants you to sign in again), the notification says so and clicking it opens the error. If your PC blocks notifications, the brief opens in Notepad instead. On Mac and Linux, open the newest file in `output/`.
+Ready-made files are in `schedule/` (on Windows the schedule starts `schedule/run_daily.py` with `pythonw.exe`, so no window pops up; `schedule/run_daily.bat` does the same run by hand). They run the agent at 7:30 AM Monday to Friday and write everything it prints, including errors, to `logs/scheduled.log`. Detailed errors go to `logs/agent.log`. On Windows, a notification appears in the corner of the screen when the run finishes, with a one-line summary (for example "1 to do today: follow up with CBRE. 2 waiting on replies."); click it to open the brief. If something went wrong (for example Google wants you to sign in again), the notification says so and clicking it opens the error. If your PC blocks notifications, the brief opens in Notepad instead. On Mac and Linux, open the newest file in `output/`.
 
 - **Mac:** in `schedule/com.jobsearch.agent.plist`, replace `PROJECT_FOLDER` (three places) with the full path to your `job-search-agent` folder. Then:
 
@@ -195,7 +195,7 @@ launchctl load ~/Library/LaunchAgents/com.jobsearch.agent.plist
 - **Windows:** in PowerShell, go to your `job-search-agent` folder and run this once. If the PC was asleep or off at 7:30, it runs as soon as you're back on.
 
 ```bash
-Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$PWD\schedule\run_daily.bat`"" -WorkingDirectory "$PWD") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
+Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "$PWD\.venv\Scripts\pythonw.exe" -Argument "`"$PWD\schedule\run_daily.py`"" -WorkingDirectory "$PWD") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
 ```
 
 To turn it off: `Unregister-ScheduledTask -TaskName "Job search agent"`. If you move the project folder, turn it off and set it up again.
