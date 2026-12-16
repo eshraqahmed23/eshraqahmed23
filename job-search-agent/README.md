@@ -195,7 +195,7 @@ launchctl load ~/Library/LaunchAgents/com.jobsearch.agent.plist
 - **Windows:** in PowerShell, go to your `job-search-agent` folder and run this once. If the PC was asleep or off at 7:30, it runs as soon as you're back on.
 
 ```bash
-Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "$PWD\schedule\run_daily.bat") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
+Register-ScheduledTask -TaskName "Job search agent" -Action (New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$PWD\schedule\run_daily.bat`"" -WorkingDirectory "$PWD") -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 7:30am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable)
 ```
 
 To turn it off: `Unregister-ScheduledTask -TaskName "Job search agent"`. If you move the project folder, turn it off and set it up again.
