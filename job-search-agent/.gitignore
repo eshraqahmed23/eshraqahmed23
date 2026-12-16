@@ -1,0 +1,22 @@
+# Secrets: never commit these
+credentials.json
+token.json
+.env
+*.env
+!.env.example
+
+# Local data: your database and everything the agent writes
+data/
+*.db
+*.sqlite
+*.sqlite3
+output/*
+!output/.gitkeep
+logs/
+
+# Python clutter
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

@@ -1,0 +1,27 @@
+{
+  "events": [
+    {
+      "event_id": "e01",
+      "summary": "CBRE interview - Financial Analyst",
+      "start": "2026-12-17T10:00:00-05:00",
+      "end": "2026-12-17T10:45:00-05:00",
+      "description": "Video interview with Priya Shah and Daniel Ortiz.",
+      "meeting_link": "https://teams.microsoft.com/l/meetup-join/fake",
+      "attendees": ["Priya Shah", "Daniel Ortiz"]
+    },
+    {
+      "event_id": "e02",
+      "summary": "Phone interview: Merit Hill Capital (Investment Analyst)",
+      "start": "2026-12-18T14:00:00-05:00",
+      "end": "2026-12-18T14:30:00-05:00",
+      "description": "Rescheduled from Dec 11. Jordan Blake will call.",
+      "attendees": ["Jordan Blake"]
+    },
+    {
+      "event_id": "e03",
+      "summary": "Dentist",
+      "start": "2026-12-16T08:00:00-05:00",
+      "end": "2026-12-16T09:00:00-05:00"
+    }
+  ]
+}

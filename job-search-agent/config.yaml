@@ -1,0 +1,26 @@
+timezone: America/New_York
+lookback_days: 60
+calendar_days_ahead: 14
+max_emails_per_run: 200
+companies:
+  - CBRE
+  - Trimont
+  - Merit Hill Capital
+  - Grandbridge
+  - NextEra
+  - JLL
+  - Kroll
+  - Hunter Advisors
+  - GID
+keywords:
+  - interview
+  - application
+  - recruiter
+  - analyst
+  - next steps
+  - offer
+exclude_senders: []
+follow_up_after_business_days:
+  interview: 5
+  networking: 7
+  application: 10

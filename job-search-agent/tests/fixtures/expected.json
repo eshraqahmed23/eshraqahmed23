@@ -1,0 +1,174 @@
+{
+  "_note": "The right answer for each fake thread, with 'today' = 2026-12-15. 'extraction' doubles as the canned model answer used by `run --demo`, so the demo needs no API key.",
+  "today": "2026-12-15",
+  "threads": {
+    "t01-cbre-financial": {
+      "kept": true,
+      "status": "interview_scheduled",
+      "extraction": {
+        "company": "CBRE",
+        "role": "Financial Analyst",
+        "contact_name": "Priya Shah",
+        "thread_type": "interview",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "2026-12-17T10:00",
+        "summary": "CBRE invited Alex to a 45-minute Teams video interview for the Financial Analyst role, and Alex confirmed.",
+        "evidence": "Thursday, December 17 at 10:00 AM ET works well",
+        "confidence": 0.95
+      }
+    },
+    "t02-cbre-capmarkets": {
+      "kept": true,
+      "status": "follow_up",
+      "extraction": {
+        "company": "CBRE",
+        "role": "Capital Markets Analyst",
+        "contact_name": "Marcus Lee",
+        "thread_type": "application",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Alex applied for the Capital Markets Analyst role on November 20 and followed up with Marcus on December 1.",
+        "evidence": "I applied for the Capital Markets Analyst role (Req #88231) on November 20 and wanted to follow up",
+        "confidence": 0.9
+      }
+    },
+    "t03-trimont": {
+      "kept": true,
+      "status": "closed",
+      "extraction": {
+        "company": "Trimont",
+        "role": "Asset Management Analyst",
+        "contact_name": "unknown",
+        "thread_type": "rejection",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Trimont declined Alex's application for the Asset Management Analyst position.",
+        "evidence": "we have decided to move forward with other candidates",
+        "confidence": 0.97
+      }
+    },
+    "t04-merit-hill": {
+      "kept": true,
+      "status": "interview_scheduled",
+      "extraction": {
+        "company": "Merit Hill Capital",
+        "role": "Investment Analyst",
+        "contact_name": "Jordan Blake",
+        "thread_type": "interview",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "2026-12-18T14:00",
+        "summary": "Jordan Blake moved the first-round phone interview from December 11 to December 18 at 2:00 PM ET, and it is confirmed.",
+        "evidence": "confirmed for December 18 at 2:00 PM ET",
+        "confidence": 0.93
+      }
+    },
+    "t05-grandbridge": {
+      "kept": true,
+      "status": "check",
+      "extraction": {
+        "company": "Grandbridge",
+        "role": "Commercial Real Estate Analyst",
+        "contact_name": "unknown",
+        "thread_type": "application",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Grandbridge sent a short, non-committal reply to Alex's application.",
+        "evidence": "Thanks for your interest. We'll be in touch.",
+        "confidence": 0.6
+      }
+    },
+    "t06-nextera": {
+      "kept": true,
+      "status": "your_move",
+      "extraction": {
+        "company": "NextEra",
+        "role": "Financial Analyst",
+        "contact_name": "Sam Rivera",
+        "thread_type": "interview",
+        "question_for_me": "Send availability for a 30-minute phone screen next week.",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "NextEra recruiter Sam Rivera wants to set up a phone screen for the Financial Analyst role.",
+        "evidence": "Could you send me your availability for next week?",
+        "confidence": 0.94
+      }
+    },
+    "t07-jll": {
+      "kept": true,
+      "status": "waiting",
+      "extraction": {
+        "company": "JLL",
+        "role": "unknown",
+        "contact_name": "Taylor Nguyen",
+        "thread_type": "networking",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Alex asked UNC alum Taylor Nguyen at JLL for a 20-minute coffee chat about debt advisory.",
+        "evidence": "Would you be open to a 20-minute coffee chat",
+        "confidence": 0.9
+      }
+    },
+    "t08-kroll": {
+      "kept": true,
+      "status": "your_move",
+      "extraction": {
+        "company": "Kroll",
+        "role": "Valuation Advisory Analyst",
+        "contact_name": "unknown",
+        "thread_type": "application",
+        "question_for_me": "Complete the online assessment.",
+        "deadline": "2026-12-18",
+        "interview_time": "none",
+        "summary": "Kroll asked Alex to complete an online assessment for the Valuation Advisory Analyst role by December 18.",
+        "evidence": "The assessment must be completed by December 18, 2026 at 11:59 PM ET.",
+        "confidence": 0.95
+      }
+    },
+    "t09-hunter": {
+      "kept": true,
+      "status": "follow_up",
+      "extraction": {
+        "company": "Hunter Advisors",
+        "role": "Analyst",
+        "contact_name": "Rachel Kim",
+        "thread_type": "interview",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Alex sent Rachel Kim a thank-you note after interviewing for the Analyst position.",
+        "evidence": "Thank you for taking the time to speak with me on Friday about the Analyst position at Hunter Advisors.",
+        "confidence": 0.9
+      }
+    },
+    "t10-gid": {
+      "kept": true,
+      "status": "waiting",
+      "extraction": {
+        "company": "GID",
+        "role": "Acquisitions Analyst",
+        "contact_name": "unknown",
+        "thread_type": "application",
+        "question_for_me": "none",
+        "deadline": "none",
+        "interview_time": "none",
+        "summary": "Alex sent a resume to GID for the Acquisitions Analyst position after GID asked for it.",
+        "evidence": "Please find my resume attached for the Acquisitions Analyst position.",
+        "confidence": 0.85
+      }
+    },
+    "t11-newsletter": {
+      "kept": false,
+      "status": null
+    },
+    "t12-personal": {
+      "kept": false,
+      "status": null
+    }
+  }
+}
